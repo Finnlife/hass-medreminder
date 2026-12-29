@@ -172,6 +172,15 @@ class FrontendContractTests(unittest.TestCase):
         self.assertIn('vol.Required("end_date")', backend)
         self.assertIn('vol.In(("json", "csv"))', backend)
 
+    def test_demo_data_has_the_fields_the_history_reads(self) -> None:
+        # Without them the screenshots in the readme show an empty history.
+        fixture = PANEL.parents[3] / "docs" / "screenshot" / "fixture.js"
+        occurrences = fixture.read_text(encoding="utf-8").split("occurrences: [")[1]
+        entries = occurrences.count("snoozed_until:")
+        self.assertGreater(entries, 0)
+        self.assertEqual(entries, occurrences.count("outcome:"))
+        self.assertEqual(entries, occurrences.count("last_dose_at:"))
+
     def test_full_backup_export_and_confirmed_import_are_wired(self) -> None:
         panel = PANEL.read_text(encoding="utf-8")
         backend = WEBSOCKET.read_text(encoding="utf-8")

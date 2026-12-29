@@ -107,6 +107,7 @@ export function buildState() {
         id: "occ-open-1", regimen_id: "reg-morning", regimen_name: "Morgens",
         unplanned: false, ad_hoc: false, reason: "", reference: "",
         scheduled_at: minutes(-95), status: "pending", taken_at: null,
+        outcome: "pending", last_dose_at: null,
         snoozed_until: null, last_reminded_at: minutes(-30), reminders_sent: 3,
         completed_by: null, scan_code: "med2345E",
         items: [
@@ -132,6 +133,7 @@ export function buildState() {
         id: "occ-adhoc", regimen_id: null, regimen_name: "Sport",
         unplanned: false, ad_hoc: true, reason: "Sport", reference: "gym-2026-09-02",
         scheduled_at: minutes(-12), status: "pending", taken_at: null,
+        outcome: "pending", last_dose_at: null,
         snoozed_until: null, last_reminded_at: minutes(-12), reminders_sent: 1,
         completed_by: null, scan_code: "med2345F",
         reminder: {
@@ -152,10 +154,12 @@ export function buildState() {
         id: "occ-partial", regimen_id: "reg-evening", regimen_name: "Abends",
         unplanned: false, ad_hoc: false, reason: "", reference: "",
         scheduled_at: minutes(45), status: "partial", taken_at: null,
+        outcome: "partial", last_dose_at: minutes(-10),
         snoozed_until: minutes(70), last_reminded_at: null, reminders_sent: 0,
         completed_by: null, scan_code: "med23460",
         items: [{
           medication_id: "med-magnesium", planned_dose: 2, taken_dose: 1,
+          taken_at: minutes(-10),
           allocations: [],
           package_plan: [{
             package_id: "pkg-mag-1", nickname: "Apollo", lot_number: "L-8842",
@@ -167,7 +171,8 @@ export function buildState() {
         id: "occ-done-1", regimen_id: "reg-morning", regimen_name: "Morgens",
         unplanned: false, ad_hoc: false, reason: "", reference: "",
         scheduled_at: minutes(-60 * 24 - 5), status: "taken",
-        taken_at: minutes(-60 * 24), snoozed_until: null,
+        taken_at: minutes(-60 * 24),
+        outcome: "taken", last_dose_at: minutes(-60 * 24), snoozed_until: null,
         last_reminded_at: null, reminders_sent: 1, completed_by: "user",
         scan_code: "med23461",
         items: [{
@@ -182,7 +187,8 @@ export function buildState() {
         id: "occ-done-2", regimen_id: "reg-evening", regimen_name: "Abends",
         unplanned: false, ad_hoc: false, reason: "", reference: "",
         scheduled_at: minutes(-60 * 40), status: "taken",
-        taken_at: minutes(-60 * 40 + 18), snoozed_until: null,
+        taken_at: minutes(-60 * 40 + 18),
+        outcome: "taken", last_dose_at: minutes(-60 * 40 + 18), snoozed_until: null,
         last_reminded_at: null, reminders_sent: 2, completed_by: "user",
         scan_code: "med23462",
         items: [{
@@ -197,6 +203,7 @@ export function buildState() {
         id: "occ-missed", regimen_id: "reg-morning", regimen_name: "Morgens",
         unplanned: false, ad_hoc: false, reason: "", reference: "",
         scheduled_at: minutes(-60 * 52), status: "missed", taken_at: null,
+        outcome: "missed", last_dose_at: null,
         snoozed_until: null, last_reminded_at: null, reminders_sent: 4,
         completed_by: null, scan_code: "med23463",
         items: [{
@@ -208,7 +215,8 @@ export function buildState() {
         id: "occ-skipped", regimen_id: "reg-evening", regimen_name: "Abends",
         unplanned: false, ad_hoc: false, reason: "", reference: "",
         scheduled_at: minutes(-60 * 64), status: "skipped",
-        taken_at: minutes(-60 * 63), snoozed_until: null, last_reminded_at: null,
+        taken_at: minutes(-60 * 63),
+        outcome: "skipped", last_dose_at: null, snoozed_until: null, last_reminded_at: null,
         reminders_sent: 1, completed_by: "user", scan_code: "med23464",
         items: [{
           medication_id: "med-magnesium", planned_dose: 1, taken_dose: 0,
@@ -219,7 +227,8 @@ export function buildState() {
         id: "occ-unplanned", regimen_id: null, regimen_name: null,
         unplanned: true, ad_hoc: false, reason: "", reference: "",
         note: "Kopfschmerzen", scheduled_at: minutes(-60 * 76), status: "taken",
-        taken_at: minutes(-60 * 76), snoozed_until: null, last_reminded_at: null,
+        taken_at: minutes(-60 * 76),
+        outcome: "taken", last_dose_at: minutes(-60 * 76), snoozed_until: null, last_reminded_at: null,
         reminders_sent: 0, completed_by: "user", scan_code: "med23465",
         items: [{
           medication_id: "med-magnesium", planned_dose: 2, taken_dose: 2,
