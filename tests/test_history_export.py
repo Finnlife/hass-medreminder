@@ -101,6 +101,43 @@ class HistoryExportTests(unittest.TestCase):
         )
         self.assertEqual("Original schedule", payload["occurrences"][0]["regimen_name"])
 
+    def test_partial_intakes_are_exported_whatever_became_of_the_rest(self) -> None:
+        for status, taken_at in (
+            ("partial", None),
+            ("skipped", "2026-09-02T09:00:00+02:00"),
+            ("missed", None),
+        ):
+            with self.subTest(status=status):
+                self.data["occurrences"] = [
+                    {
+                        "id": "part",
+                        "status": status,
+                        "scheduled_at": "2026-08-30T23:50:00+02:00",
+                        "taken_at": taken_at,
+                        "items": [
+                            {
+                                "medication_id": "m",
+                                "planned_dose": 1,
+                                "taken_dose": 1,
+                                "taken_at": "2026-08-31T00:10:00+02:00",
+                            },
+                            {
+                                "medication_id": "n",
+                                "planned_dose": 1,
+                                "taken_dose": 0,
+                            },
+                        ],
+                    }
+                ]
+                result = history_export.build_history_export(
+                    self.data, "2026-08-31", "2026-08-31", "json"
+                )
+                self.assertEqual(1, result["count"])
+                entry = json.loads(result["content"])["occurrences"][0]
+                self.assertEqual("partial", entry["status"])
+                self.assertEqual("2026-08-31T00:10:00+02:00", entry["taken_at"])
+                self.assertEqual(20, entry["deviation_minutes"])
+
     def test_csv_export_has_one_escaped_row_per_dose(self) -> None:
         result = history_export.build_history_export(
             self.data, "2026-08-31", "2026-08-31", "csv"

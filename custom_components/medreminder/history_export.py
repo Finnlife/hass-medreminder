@@ -9,6 +9,7 @@ from datetime import date, datetime, timezone
 from typing import Any
 
 from .const import CLOSED_STATUSES
+from .models import intake_outcome, last_dose_at
 
 CSV_FIELDS = (
     "occurrence_id",
@@ -39,7 +40,7 @@ def build_history_export(
     *,
     exported_at: datetime | None = None,
 ) -> dict[str, Any]:
-    """Build a JSON or CSV download for completed history in an inclusive range."""
+    """Build a JSON or CSV download for recorded history in an inclusive range."""
     start = date.fromisoformat(start_date)
     end = date.fromisoformat(end_date)
     if start > end:
@@ -52,7 +53,7 @@ def build_history_export(
     occurrences = [
         occurrence
         for occurrence in data.get("occurrences", [])
-        if occurrence.get("status") in CLOSED_STATUSES
+        if _in_history(occurrence)
         and _in_date_range(occurrence, start, end)
     ]
     occurrences.sort(key=lambda item: str(item.get("scheduled_at", "")))
@@ -88,8 +89,20 @@ def build_history_export(
     }
 
 
+def _in_history(occurrence: dict[str, Any]) -> bool:
+    """Return whether an intake is closed or holds doses already taken."""
+    return (
+        occurrence.get("status") in CLOSED_STATUSES
+        or intake_outcome(occurrence) == "partial"
+    )
+
+
 def _in_date_range(occurrence: dict[str, Any], start: date, end: date) -> bool:
-    raw = occurrence.get("taken_at") or occurrence.get("scheduled_at")
+    raw = (
+        last_dose_at(occurrence)
+        or occurrence.get("taken_at")
+        or occurrence.get("scheduled_at")
+    )
     if not raw:
         return False
     try:
@@ -110,13 +123,14 @@ def _export_occurrence(
         regimen.get("name") if regimen else None
     )
     scheduled_at = occurrence.get("scheduled_at")
-    taken_at = occurrence.get("taken_at")
+    outcome = intake_outcome(occurrence)
+    taken_at = last_dose_at(occurrence) or occurrence.get("taken_at")
     deviation = None
-    if not occurrence.get("unplanned") and occurrence.get("status") == "taken":
+    if not occurrence.get("unplanned") and outcome in ("taken", "partial"):
         deviation = _difference_minutes(scheduled_at, taken_at)
     return {
         "occurrence_id": occurrence.get("id"),
-        "status": occurrence.get("status"),
+        "status": outcome,
         "intake_type": _intake_type(occurrence),
         "reason": occurrence.get("reason", ""),
         "regimen_id": regimen_id,

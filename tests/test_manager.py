@@ -92,12 +92,16 @@ class FakeServices:
     async def async_call(self, domain, service, data, blocking=False):
         self.calls.append((domain, service, data, blocking))
 
+    def async_services(self):
+        return {"notify": {"phone": object()}}
+
 
 class FakeHass:
     def __init__(self, language="en"):
         self.bus = FakeBus()
         self.services = FakeServices()
         self.config = types.SimpleNamespace(language=language)
+        self.states = types.SimpleNamespace(async_all=lambda _domain: [])
 
 
 class ManagerInvariantTests(unittest.IsolatedAsyncioTestCase):
@@ -751,6 +755,102 @@ class DashboardMetricTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(1, adherence["skipped"])
         self.assertEqual(1, adherence["missed"])
         self.assertEqual(37.5, adherence["rate"])
+
+    def build_with_two_medications(self):
+        """Return a manager with one due intake of two medications."""
+        manager = self.build()
+        multi = manager.data["medications"][0]
+        manager.data["medications"].append({**multi, "id": "b", "name": "B"})
+        manager.data["packages"] = [
+            {
+                "id": f"box_{medication_id}",
+                "medication_id": medication_id,
+                "nickname": medication_id,
+                "expires_on": None,
+                "initial_quantity": 20.0,
+                "remaining_quantity": 20.0,
+            }
+            for medication_id in ("a", "b")
+        ]
+        due = datetime.now().astimezone() - timedelta(minutes=30)
+        manager.data["occurrences"] = [
+            {
+                "id": "ticket",
+                "regimen_id": "plan",
+                "regimen_name": "Twice daily",
+                "unplanned": False,
+                "scheduled_at": due.isoformat(),
+                "status": "pending",
+                "taken_at": None,
+                "snoozed_until": None,
+                "items": [
+                    {
+                        "medication_id": medication_id,
+                        "planned_dose": 1.0,
+                        "taken_dose": 0,
+                        "allocations": [],
+                    }
+                    for medication_id in ("a", "b")
+                ],
+            }
+        ]
+        return manager
+
+    async def test_taking_one_of_two_medications_is_history_at_once(self) -> None:
+        manager = self.build_with_two_medications()
+        await manager.async_record_intake("ticket", {"a": 1})
+        entry = manager.snapshot()["occurrences"][0]
+        self.assertEqual("partial", entry["status"])
+        self.assertEqual("partial", entry["outcome"])
+        self.assertEqual(entry["items"][0]["taken_at"], entry["last_dose_at"])
+        self.assertNotIn("outcome", manager.data["occurrences"][0])
+        # The rest can still be taken, so it is not judged yet.
+        self.assertEqual(0, manager.adherence()["total"])
+
+    async def test_skipping_or_missing_the_rest_keeps_what_was_taken(self) -> None:
+        async def skip(manager):
+            await manager.async_skip("ticket")
+
+        async def miss(manager):
+            manager.data["regimens"][0]["auto_miss_after_minutes"] = 60
+            await manager._async_tick(
+                datetime.now().astimezone() + timedelta(minutes=45)
+            )
+
+        for status, close in (("skipped", skip), ("missed", miss)):
+            with self.subTest(status=status):
+                manager = self.build_with_two_medications()
+                await manager.async_record_intake("ticket", {"a": 1})
+                dose_at = manager.data["occurrences"][0]["items"][0]["taken_at"]
+                await close(manager)
+                entry = manager.snapshot()["occurrences"][0]
+                self.assertEqual(status, entry["status"])
+                self.assertEqual("partial", entry["outcome"])
+                self.assertEqual(dose_at, entry["last_dose_at"])
+                adherence = manager.adherence()
+                self.assertEqual(1, adherence["partial"])
+                self.assertEqual(0, adherence[status])
+                self.assertEqual(50.0, adherence["rate"])
+
+    async def test_skipping_everything_is_no_intake(self) -> None:
+        manager = self.build_with_two_medications()
+        await manager.async_skip("ticket")
+        entry = manager.snapshot()["occurrences"][0]
+        self.assertEqual("skipped", entry["outcome"])
+        self.assertIsNone(entry["last_dose_at"])
+
+    async def test_deleting_a_plan_keeps_doses_already_taken(self) -> None:
+        manager = self.build_with_two_medications()
+        untouched = {**manager.data["occurrences"][0], "id": "untouched"}
+        untouched["items"] = [dict(item) for item in untouched["items"]]
+        manager.data["occurrences"].append(untouched)
+        await manager.async_record_intake("ticket", {"a": 1})
+        await manager.async_delete_regimen("plan")
+        entries = manager.snapshot()["occurrences"]
+        self.assertEqual(["ticket"], [entry["id"] for entry in entries])
+        self.assertEqual("skipped", entries[0]["status"])
+        self.assertEqual("partial", entries[0]["outcome"])
+        self.assertEqual([], manager.open_occurrences())
 
     def test_adherence_ignores_unplanned_intakes(self) -> None:
         manager = self.build()

@@ -266,6 +266,41 @@ def ad_hoc_occurrence(
     }
 
 
+def last_dose_at(occurrence: dict[str, Any]) -> str | None:
+    """Return when the last dose of an intake was taken, or None without one.
+
+    The time of the intake itself is empty while a part of it is open, and names
+    the moment of skipping when the rest was skipped.
+    """
+    times: dict[datetime, str] = {}
+    for item in occurrence.get("items", []):
+        if item.get("taken_dose", 0) <= 0:
+            continue
+        try:
+            moment = datetime.fromisoformat(str(item.get("taken_at")))
+        except ValueError:
+            continue
+        if moment.tzinfo is not None:
+            times[moment] = item["taken_at"]
+    if times:
+        return times[max(times)]
+    return occurrence.get("taken_at") if occurrence.get("status") == "taken" else None
+
+
+def intake_outcome(occurrence: dict[str, Any]) -> str:
+    """Return the status the history shows for an intake.
+
+    Whoever took one of two medications did not skip or miss the intake, no
+    matter whether the rest is still open, was skipped or ran out of time.
+    """
+    items = occurrence.get("items", [])
+    if any(item.get("taken_dose", 0) > 0 for item in items) and any(
+        item.get("taken_dose", 0) < item.get("planned_dose", 0) for item in items
+    ):
+        return "partial"
+    return str(occurrence.get("status"))
+
+
 def public_data(data: Any) -> Any:
     """Return a detached payload safe for websocket consumers."""
     return deepcopy(data)

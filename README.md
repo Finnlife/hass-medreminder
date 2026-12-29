@@ -36,7 +36,7 @@ before it lands, but this is worth knowing when you judge how much to trust the
 code — please read it yourself before running it on an instance you care about,
 and see the caution above regarding real medication.
 
-## Implemented features (v0.12.0)
+## Implemented features (v0.12.1)
 
 - Medication records with manufacturer, barcode/product code, strength, dosage
   form, stock unit, warning threshold, and notes; creating one immediately opens
@@ -377,8 +377,8 @@ Open **History**, choose an inclusive **From** and **To** date, and download JSO
 CSV. The range uses the recorded time when available and otherwise the scheduled
 time. JSON keeps occurrences, doses, and package allocations nested. CSV writes one
 row per medication dose and stores package allocations as JSON in the final column.
-Only the retained completed and skipped history is exported; open tickets and master
-data are not included in this export.
+Everything the History tab shows is exported, including intakes taken only in part.
+Open tickets without a recorded dose and master data are not included.
 
 ## Full backup and restore
 

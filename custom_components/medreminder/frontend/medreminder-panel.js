@@ -9,7 +9,7 @@ const DAY_KEYS = [
   "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
 ];
 const OPEN_STATUSES = ["pending", "partial"];
-const CLOSED_STATUSES = ["taken", "skipped", "missed"];
+const HISTORY_OUTCOMES = ["taken", "partial", "skipped", "missed"];
 const POLL_INTERVAL = 20000;
 const EXPIRY_WARNING_DAYS = 30;
 
@@ -742,11 +742,11 @@ class MedicationReminderPanel extends HTMLElement {
     const adherence = this.state.adherence || {};
     const search = this.historySearch.trim().toLowerCase();
     const rows = this.state.occurrences
-      .filter((item) => CLOSED_STATUSES.includes(item.status))
-      .filter((item) => this.historyStatus === "all" || item.status === this.historyStatus)
+      .filter((item) => HISTORY_OUTCOMES.includes(item.outcome))
+      .filter((item) => this.historyStatus === "all" || item.outcome === this.historyStatus)
       .filter((item) => !search || this.historyMatches(item, search))
-      .sort((a, b) => (b.taken_at || b.scheduled_at).localeCompare(a.taken_at || a.scheduled_at));
-    const statuses = ["all", ...CLOSED_STATUSES];
+      .sort((a, b) => this.historyTime(b) - this.historyTime(a));
+    const statuses = ["all", ...HISTORY_OUTCOMES];
     return `<div class="page-head">
         <div><h2>${this.t("history.title")}</h2><p class="muted">${this.t("history.subtitle")}</p></div>
       </div>
@@ -800,11 +800,17 @@ class MedicationReminderPanel extends HTMLElement {
     return `${item.regimen_name || ""} ${names}`.toLowerCase().includes(search);
   }
 
+  historyTime(item) {
+    return new Date(item.last_dose_at || item.taken_at || item.scheduled_at);
+  }
+
   historyRow(item) {
-    const actual = item.taken_at ? new Date(item.taken_at) : null;
+    const actual = item.last_dose_at ? new Date(item.last_dose_at) : null;
     const planned = new Date(item.scheduled_at);
-    const deviation = actual && item.status === "taken"
-      ? Math.round((actual - planned) / 60000) : null;
+    const deviation = actual ? Math.round((actual - planned) / 60000) : null;
+    const rest = item.outcome !== "partial" ? ""
+      : this.t(OPEN_STATUSES.includes(item.status) ? "history.rest_open"
+        : item.status === "missed" ? "history.rest_missed" : "history.rest_skipped");
     const name = item.unplanned ? this.t("unplanned.history_name")
       : this.regimen(item.regimen_id)?.name || item.regimen_name || this.t("history.deleted_schedule");
     const doses = item.items.map((dose) => {
@@ -816,10 +822,10 @@ class MedicationReminderPanel extends HTMLElement {
       return `<div>${this.formatNumber(dose.taken_dose)}/${this.formatNumber(dose.planned_dose)} ${esc(medication?.name || "")}${allocations}</div>`;
     }).join("");
     return `<tr>
-      <td><span class="badge ${item.status}">${this.status(item.status)}</span></td>
+      <td><span class="badge ${item.outcome}">${this.status(item.outcome)}</span>${rest ? `<small class="muted">${rest}</small>` : ""}</td>
       <td><strong>${esc(name)}</strong>${item.note || item.reason ? `<small class="muted">${esc(item.note || item.reason)}</small>` : ""}</td>
       <td>${item.unplanned ? "–" : this.formatDateTime(item.scheduled_at)}</td>
-      <td>${item.status === "taken" ? this.formatDateTime(item.taken_at) : "–"}</td>
+      <td>${actual ? this.formatDateTime(item.last_dose_at) : "–"}</td>
       <td>${deviation === null || item.unplanned ? "–" : `${deviation > 0 ? "+" : ""}${deviation} ${this.t("common.minutes_short")}`}</td>
       <td>${doses}</td>
     </tr>`;

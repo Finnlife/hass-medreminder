@@ -43,6 +43,8 @@ from .models import (
     SCRIPT_ENTITY_PATTERN,
     ad_hoc_occurrence,
     empty_data,
+    intake_outcome,
+    last_dose_at,
     new_id,
     normalize_medication,
     normalize_package,
@@ -148,10 +150,14 @@ class MedicationManager:
             name = medication["name"] if medication else "?"
             unit = medication["unit"] if medication else ""
             parts.append(f"{remaining:g} {unit} {name}".strip())
-        title = occurrence.get("regimen_name") or translate(
+        title = self.occurrence_title(occurrence)
+        return f"{title}: {', '.join(parts)}" if parts else title
+
+    def occurrence_title(self, occurrence: dict[str, Any]) -> str:
+        """Return the name of the plan or one-off intake behind a ticket."""
+        return occurrence.get("regimen_name") or translate(
             self.hass, "notification.unplanned"
         )
-        return f"{title}: {', '.join(parts)}" if parts else title
 
     def upcoming(self, limit: int = 25) -> list[dict[str, Any]]:
         """Return the next scheduled intake per active regimen."""
@@ -266,15 +272,12 @@ class MedicationManager:
             scheduled = _parse_optional_datetime(occurrence.get("scheduled_at"))
             if scheduled is None or dt_util.as_local(scheduled) < since:
                 continue
-            if occurrence["status"] == "taken":
-                if all(
-                    item["taken_dose"] >= item["planned_dose"]
-                    for item in occurrence["items"]
-                ):
-                    taken += 1
-                else:
-                    partial += 1
-            elif occurrence["status"] == "skipped":
+            outcome = intake_outcome(occurrence)
+            if outcome == "taken":
+                taken += 1
+            elif outcome == "partial":
+                partial += 1
+            elif outcome == "skipped":
                 skipped += 1
             else:
                 missed += 1
@@ -306,6 +309,8 @@ class MedicationManager:
         """Return state plus calculated dashboard data."""
         result = public_data(self.data)
         for occurrence in result["occurrences"]:
+            occurrence["outcome"] = intake_outcome(occurrence)
+            occurrence["last_dose_at"] = last_dose_at(occurrence)
             if occurrence["status"] not in OPEN_STATUSES:
                 continue
             for item in occurrence["items"]:
@@ -506,10 +511,23 @@ class MedicationManager:
             return public_data(regimen)
 
     async def async_delete_regimen(self, regimen_id: str) -> None:
-        """Delete a regimen and its unresolved tickets."""
+        """Delete a regimen and its unresolved tickets.
+
+        Doses already taken stay in the history, so a ticket that holds some is
+        closed instead of deleted.
+        """
         async with self._lock:
             regimen = self._require("regimens", regimen_id)
             self.data["regimens"].remove(regimen)
+            for occurrence in self.data["occurrences"]:
+                if (
+                    occurrence["regimen_id"] == regimen_id
+                    and occurrence["status"] in OPEN_STATUSES
+                    and any(item["taken_dose"] > 0 for item in occurrence["items"])
+                ):
+                    occurrence["status"] = "skipped"
+                    occurrence["taken_at"] = last_dose_at(occurrence)
+                    occurrence["snoozed_until"] = None
             self.data["occurrences"] = [
                 occurrence
                 for occurrence in self.data["occurrences"]

@@ -9,6 +9,18 @@ Entries are grouped as **Added**, **Changed**, **Fixed**, **Removed** and
 project is still pre-1.0: the storage compatibility contract is not final until
 version 1.0.
 
+## 0.12.1
+
+### Fixed
+
+- An intake of which only some medications were taken appears in the history
+  right away as partial, with the time of the last dose and whether the rest is
+  still open, was skipped or was missed. Before, it was missing while the rest
+  was open and looked skipped or missed afterwards.
+- The export, the adherence value and the last-intake sensor count such intakes
+  as partial, too.
+- Deleting a plan keeps doses already taken from an open intake in the history.
+
 ## 0.12.0
 
 ### Added

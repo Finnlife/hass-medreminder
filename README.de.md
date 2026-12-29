@@ -41,7 +41,7 @@ sehr man diesem Code vertrauen sollte — lies ihn selbst, bevor du ihn auf eine
 Instanz laufen lässt, die dir wichtig ist, und beachte den Warnhinweis oben zu
 echten Medikamenten.
 
-## Implementierte Funktionen (v0.12.0)
+## Implementierte Funktionen (v0.12.1)
 
 - Medikamentenstammdaten mit Hersteller, Barcode/Produktcode, Stärke,
   Darreichungsform, Bestandseinheit, Warnschwelle und Notizen; nach dem Anlegen
@@ -395,9 +395,9 @@ Im Tab **Verlauf** einen inklusiven Zeitraum von **Von** bis **Bis** auswählen 
 JSON oder CSV herunterladen. Wenn vorhanden, zählt der tatsächliche
 Erfassungszeitpunkt, sonst der geplante Zeitpunkt. JSON enthält Vorgänge, Dosen und
 Packungszuordnungen verschachtelt. CSV schreibt je Medikamentendosis eine Zeile und
-legt Packungszuordnungen als JSON in der letzten Spalte ab. Exportiert wird nur der
-gespeicherte abgeschlossene und ausgelassene Verlauf; offene Tickets und Stammdaten
-sind nicht Teil dieses Exports.
+legt Packungszuordnungen als JSON in der letzten Spalte ab. Exportiert wird alles,
+was der Verlauf zeigt, auch nur teilweise genommene Einnahmen; offene Tickets ohne
+erfasste Dosis und Stammdaten sind nicht Teil dieses Exports.
 
 ## Vollbackup und Wiederherstellung
 

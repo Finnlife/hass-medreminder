@@ -23,6 +23,7 @@ from .entity import (
     package_unique_id,
 )
 from .manager import MedicationManager
+from .models import last_dose_at
 
 
 async def async_setup_entry(
@@ -285,7 +286,7 @@ class OverdueIntakesCountSensor(MedicationReminderEntity, SensorEntity):
 
 
 class LastIntakeSensor(MedicationReminderEntity, SensorEntity):
-    """Timestamp of the latest completed intake."""
+    """Timestamp of the latest intake, taken in full or in part."""
 
     _attr_translation_key = "last_intake"
     _attr_icon = "mdi:history"
@@ -294,28 +295,29 @@ class LastIntakeSensor(MedicationReminderEntity, SensorEntity):
     def __init__(self, manager: MedicationManager) -> None:
         super().__init__(manager, "last_intake")
 
-    def _latest(self) -> dict[str, Any] | None:
-        completed = [
-            item
-            for item in self.manager.data["occurrences"]
-            if item["status"] == "taken" and item.get("taken_at")
+    def _latest(self) -> tuple[datetime, dict[str, Any]] | None:
+        taken = [
+            (moment, occurrence)
+            for occurrence in self.manager.data["occurrences"]
+            if (moment := dt_util.parse_datetime(last_dose_at(occurrence) or ""))
         ]
-        return max(completed, key=lambda item: item["taken_at"]) if completed else None
+        return max(taken, key=lambda entry: entry[0]) if taken else None
 
     @property
     def native_value(self) -> datetime | None:
         latest = self._latest()
-        return dt_util.parse_datetime(latest["taken_at"]) if latest else None
+        return latest[0] if latest else None
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         latest = self._latest()
         if not latest:
             return {}
+        occurrence = latest[1]
         return {
-            "regimen_name": latest.get("regimen_name"),
-            "unplanned": latest.get("unplanned", False),
-            "summary": self.manager.occurrence_label(latest),
+            "regimen_name": occurrence.get("regimen_name"),
+            "unplanned": occurrence.get("unplanned", False),
+            "summary": self.manager.occurrence_title(occurrence),
         }
 
 
