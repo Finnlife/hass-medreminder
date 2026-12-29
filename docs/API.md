@@ -84,6 +84,13 @@ Keep the control characters of a DataMatrix. They separate its fields.
   "printed": null,
   "open_intakes": [],
   "suggested_intake_id": null,
+  "recent_intakes": [
+    {
+      "intake_id": "e81c…", "title": null, "unplanned": true,
+      "status": "taken", "taken_dose": 1.0,
+      "taken_at": "2026-12-29T07:45:00+01:00"
+    }
+  ],
   "next_intake": null
 }
 ```
@@ -96,14 +103,21 @@ Keep the control characters of a DataMatrix. They separate its fields.
 | `printed` | What the box says: `format`, `gtin`, `pzn`, `lot_number`, `expires_on`, `serial`; `null` for the printed codes of this integration |
 | `open_intakes` | Open intakes this medication is still missing in. For `intake` it is the scanned one, even when it is closed |
 | `suggested_intake_id` | The intake the scan most likely belongs to: the closest one that is due or due within an hour |
+| `recent_intakes` | What was taken of this medication within the last 24 hours, newest first. Empty for `intake`. Since 0.12.0 |
 | `next_intake` | The next planned intake that is not open yet |
 
 Without a `suggested_intake_id`, taking the medication would be an unplanned
 intake. Show `next_intake` before recording one, because the planned intake
-still comes due later.
+still comes due later. Show `recent_intakes` as well: someone who got no answer
+and scans again creates a new `request_id`, so only the user can tell whether
+this is another dose or the same one.
 
 Stock is always taken from the package that expires first. `take_from` in an
-intake names it, so a client can point out that another box was scanned.
+intake names it, so a client can point out that another box was scanned. For an
+unplanned intake, use `packages` of the medication: since 0.12.0 they are listed
+in the order their stock is used.
+
+`unit` is free text. `pieces` is the default, and clients may translate it.
 
 ## Intakes
 
@@ -190,4 +204,5 @@ Decide by `error`; `message` is English text for logs.
 A `401` has no such body: the token is missing or invalid. A `404` without an
 `error` means the integration is not installed or older than 0.11.0. Several
 wrong tokens in a row can lead Home Assistant to ban the address of the client,
-so do not retry a `401`.
+so do not retry a `401`. A banned address gets a `403` for every request until
+the ban is removed in Home Assistant.

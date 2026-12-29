@@ -11,7 +11,12 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.util import dt as dt_util
 
-from .const import CLOSED_STATUSES, OPEN_STATUSES, SCAN_EARLY_MINUTES
+from .const import (
+    CLOSED_STATUSES,
+    OPEN_STATUSES,
+    RECENT_INTAKE_HOURS,
+    SCAN_EARLY_MINUTES,
+)
 from .errors import RequestError
 from .product_codes import ProductCode, parse_product_code
 from .scan_codes import SCAN_CODE_PATTERN, SCAN_CODE_PREFIX
@@ -85,7 +90,7 @@ def package_view(package: Record) -> Record:
 
 
 def medication_view(manager: MedicationManager, medication: Record) -> Record:
-    """Describe one medication and the packages that still hold something."""
+    """Describe one medication and its packages, the one used first in front."""
     return {
         "id": medication["id"],
         "name": medication["name"],
@@ -99,11 +104,40 @@ def medication_view(manager: MedicationManager, medication: Record) -> Record:
         "scan_code": medication.get("scan_code"),
         "packages": [
             package_view(package)
-            for package in manager.data["packages"]
-            if package["medication_id"] == medication["id"]
-            and package["remaining_quantity"] > 0
+            for package in manager.usable_packages(medication["id"])
         ],
     }
+
+
+def recent_intakes(manager: MedicationManager, medication_id: str) -> list[Record]:
+    """Return what was taken of one medication lately, the newest first.
+
+    Someone who got no answer and scans the box again looks like a new intake.
+    With this a client can ask before the same dose is recorded twice.
+    """
+    since = dt_util.now() - timedelta(hours=RECENT_INTAKE_HOURS)
+    result = []
+    for occurrence in manager.data["occurrences"]:
+        for item in occurrence["items"]:
+            taken_at = item.get("taken_at") or occurrence.get("taken_at")
+            if (
+                item["medication_id"] != medication_id
+                or item["taken_dose"] <= 0
+                or not taken_at
+                or _local(taken_at) < since
+            ):
+                continue
+            result.append(
+                {
+                    "intake_id": occurrence["id"],
+                    "title": occurrence.get("regimen_name"),
+                    "unplanned": bool(occurrence.get("unplanned")),
+                    "status": occurrence["status"],
+                    "taken_dose": item["taken_dose"],
+                    "taken_at": taken_at,
+                }
+            )
+    return sorted(result, key=lambda entry: _local(entry["taken_at"]), reverse=True)
 
 
 def list_medications(manager: MedicationManager) -> Record:
@@ -172,6 +206,7 @@ def _scan_own_code(manager: MedicationManager, code: str) -> Record:
             "suggested_intake_id": (
                 record["id"] if record["status"] in OPEN_STATUSES else None
             ),
+            "recent_intakes": [],
             "next_intake": None,
         }
     if collection == "packages":
@@ -281,6 +316,7 @@ def _medication_result(
         ),
         "open_intakes": [intake_view(manager, item) for item in intakes],
         "suggested_intake_id": suggested["id"] if suggested else None,
+        "recent_intakes": recent_intakes(manager, medication["id"]),
         "next_intake": next(
             (
                 item

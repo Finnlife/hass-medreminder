@@ -148,6 +148,35 @@ class ScanTests(ClientApiTestCase):
         self.manager.data["occurrences"][1]["status"] = "partial"
         self.assertEqual(self.scan("medBBBBB")["open_intakes"], [])
 
+    async def test_a_scan_names_what_was_taken_lately(self) -> None:
+        self.assertEqual(self.scan(EAN)["recent_intakes"], [])
+        old = await self.manager.async_record_unplanned_intake(
+            [{"medication_id": "a", "dose": 1}],
+            taken_at=datetime.now().astimezone() - timedelta(hours=25),
+        )
+        extra = await self.manager.async_record_unplanned_intake(
+            [{"medication_id": "a", "dose": 2}],
+            taken_at=datetime.now().astimezone() - timedelta(hours=2),
+        )
+        await self.manager.async_record_intake("now", {"a": 1})
+        await self.manager.async_skip("yesterday")
+        recent = self.scan(EAN)["recent_intakes"]
+        self.assertEqual(
+            [(entry["intake_id"], entry["taken_dose"]) for entry in recent],
+            [("now", 1), (extra["id"], 2)],
+        )
+        self.assertNotIn(old["id"], [entry["intake_id"] for entry in recent])
+        self.assertEqual(self.scan("medBBBBB")["recent_intakes"], [])
+
+    def test_boxes_are_listed_in_the_order_they_are_used(self) -> None:
+        self.manager.data["packages"][1]["expires_on"] = "2027-01-31"
+        medication = self.scan(EAN)["medication"]
+        self.assertEqual(
+            [box["id"] for box in medication["packages"]], ["box_b", "box_a"]
+        )
+        plan = self.manager.package_plan("a", 1)
+        self.assertEqual(plan[0]["package_id"], "box_b")
+
     def test_own_codes_resolve_in_any_case(self) -> None:
         self.assertEqual(self.scan(" medpkga2 ")["package"]["id"], "box_a")
         self.assertEqual(self.scan("MEDAAAAA")["medication"]["id"], "a")

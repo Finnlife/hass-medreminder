@@ -9,6 +9,19 @@ Entries are grouped as **Added**, **Changed**, **Fixed**, **Removed** and
 project is still pre-1.0: the storage compatibility contract is not final until
 version 1.0.
 
+## 0.12.0
+
+### Added
+
+- A scan over the HTTP API names what was taken of the medication within the
+  last 24 hours, so a client can ask before an unplanned intake is recorded
+  twice.
+
+### Changed
+
+- The HTTP API lists the packages of a medication in the order their stock is
+  used.
+
 ## 0.11.0
 
 ### Added

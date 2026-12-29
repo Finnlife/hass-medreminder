@@ -969,10 +969,9 @@ class MedicationManager:
             )
         ]
 
-    def _package_deductions(
-        self, medication_id: str, amount: float, *, strict: bool
-    ) -> list[tuple[dict[str, Any], float]]:
-        packages = sorted(
+    def usable_packages(self, medication_id: str) -> list[dict[str, Any]]:
+        """Return the packages that hold something, in the order they are used."""
+        return sorted(
             (
                 package
                 for package in self._packages_for(medication_id)
@@ -984,6 +983,11 @@ class MedicationManager:
                 package["id"],
             ),
         )
+
+    def _package_deductions(
+        self, medication_id: str, amount: float, *, strict: bool
+    ) -> list[tuple[dict[str, Any], float]]:
+        packages = self.usable_packages(medication_id)
         remaining = round(float(amount), 3)
         result: list[tuple[dict[str, Any], float]] = []
         for package in packages:
