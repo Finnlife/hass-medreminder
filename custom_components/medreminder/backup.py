@@ -9,10 +9,17 @@ from copy import deepcopy
 from datetime import date, datetime
 from typing import Any
 
-from .const import ALL_STATUSES, DOMAIN, STORAGE_MINOR_VERSION, STORAGE_VERSION
+from .const import (
+    ALL_STATUSES,
+    DOMAIN,
+    MAX_REQUEST_IDS,
+    STORAGE_MINOR_VERSION,
+    STORAGE_VERSION,
+)
 from .migrations import migrate_storage
 from .models import (
     MAX_NOTES_LENGTH,
+    REQUEST_ID_PATTERN,
     normalize_medication,
     normalize_package,
     normalize_regimen,
@@ -115,6 +122,17 @@ def _canonicalize(data: dict[str, Any]) -> None:
             occurrence["reason"] = text_field(
                 occurrence["reason"], "reason", MAX_NOTES_LENGTH
             )
+        if "request_ids" in occurrence:
+            occurrence["request_ids"] = _request_ids(occurrence["request_ids"])
+
+
+def _request_ids(value: Any) -> list[str]:
+    if not isinstance(value, list) or any(
+        not isinstance(item, str) or not REQUEST_ID_PATTERN.fullmatch(item)
+        for item in value
+    ):
+        raise ValueError("Intake request IDs must be a list of valid IDs")
+    return value[-MAX_REQUEST_IDS:]
 
 
 def _validate_data(data: dict[str, Any]) -> None:

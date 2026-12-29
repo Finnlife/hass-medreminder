@@ -23,6 +23,10 @@ MAX_TEXT_LENGTH = 200
 MAX_TIMES_PER_DAY = 24
 
 
+# A request ID comes from a client and is stored with the intake it recorded.
+REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
+
+
 def new_id() -> str:
     """Return a compact random identifier."""
     return uuid4().hex

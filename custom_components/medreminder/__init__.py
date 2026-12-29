@@ -32,6 +32,7 @@ from .const import (
     PLATFORMS,
 )
 from .entity import service_device_info
+from .http_api import async_register_http_api
 from .legacy import async_check_legacy_folder, async_migrate_legacy_install
 from .manager import MedicationManager
 from .models import resolve_intake_time
@@ -106,6 +107,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         # to add a Lovelace resource by hand.
         frontend.add_extra_js_url(hass, CARD_MODULE_URL)
         domain_data["api_registered"] = True
+
+    # Views cannot be removed, so unlike the rest they are not registered again
+    # when the entry is reloaded.
+    if not domain_data.get("http_registered"):
+        async_register_http_api(hass)
+        domain_data["http_registered"] = True
 
     if not _panel_exists(hass):
         await panel_custom.async_register_panel(

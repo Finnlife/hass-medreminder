@@ -41,7 +41,7 @@ sehr man diesem Code vertrauen sollte — lies ihn selbst, bevor du ihn auf eine
 Instanz laufen lässt, die dir wichtig ist, und beachte den Warnhinweis oben zu
 echten Medikamenten.
 
-## Implementierte Funktionen (v0.10.1)
+## Implementierte Funktionen (v0.11.0)
 
 - Medikamentenstammdaten mit Hersteller, Barcode/Produktcode, Stärke,
   Darreichungsform, Bestandseinheit, Warnschwelle und Notizen; nach dem Anlegen
@@ -75,6 +75,8 @@ echten Medikamenten.
   `med7K2QF`, niemals eine URL oder Medikamentendaten
 - Druck dieser QR-Codes auf einem Zebra-Etikettendrucker über einen
   MQTT-Druckdienst, auf dem Broker, den Home Assistant ohnehin nutzt
+- HTTP-API für andere Anwendungen, etwa eine Handy-App, die Codes scannt und
+  Einnahmen einträgt
 - Sensoren, Binärsensoren, To-do-Liste, Kalender, Events und Aktionen für
   Dashboards und Automationen
 - Lovelace-Karte zum Erfassen, Vertagen und Auslassen direkt im Dashboard,
@@ -196,6 +198,9 @@ Events:
 - `medreminder_missed`
 - `medreminder_low_stock`
 - `medreminder_postponed`
+
+Andere Anwendungen können über HTTP Codes scannen und Einnahmen eintragen, siehe
+[docs/API.md](https://github.com/Finnlife/hass-medreminder/blob/main/docs/API.md) (englisch).
 
 ## Einmalige Einnahmen aus Automatisierungen
 

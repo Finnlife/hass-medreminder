@@ -9,6 +9,19 @@ Entries are grouped as **Added**, **Changed**, **Fixed**, **Removed** and
 project is still pre-1.0: the storage compatibility contract is not final until
 version 1.0.
 
+## 0.11.0
+
+### Added
+
+- An HTTP API for other applications, such as the backend of a phone app: it
+  resolves scanned codes, lists open intakes and records, skips and snoozes
+  them. It works with a token of a user without administrator rights and is
+  described in [docs/API.md](https://github.com/Finnlife/hass-medreminder/blob/main/docs/API.md).
+- The API recognises the EAN, PZN and DataMatrix on a box, besides the printed
+  codes of the integration.
+- A client can repeat a request it got no answer to. The intake is recorded and
+  the stock reduced only once.
+
 ## 0.10.1
 
 ### Changed

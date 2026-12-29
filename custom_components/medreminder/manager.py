@@ -29,10 +29,12 @@ from .const import (
     EVENT_SKIPPED,
     EVENT_TAKEN,
     MAX_HISTORY,
+    MAX_REQUEST_IDS,
     OPEN_STATUSES,
     PACKAGE_NICKNAMES,
     TICK_SECONDS,
 )
+from .errors import RequestError
 from .history_export import build_history_export
 from .localization import translate
 from .migrations import ensure_current_data
@@ -288,6 +290,10 @@ class MedicationManager:
             "rate": rate,
         }
 
+    def find(self, collection: str, item_id: str) -> dict[str, Any] | None:
+        """Return one record by its ID."""
+        return self._find(collection, item_id)
+
     def find_by_scan_code(self, code: str) -> tuple[str, dict[str, Any]] | None:
         """Resolve a printed scan code to its collection and record."""
         for collection in SCAN_CODE_COLLECTIONS:
@@ -539,13 +545,38 @@ class MedicationManager:
         occurrence_id: str,
         doses: dict[str, float] | None = None,
         user_id: str | None = None,
+        request_id: str | None = None,
     ) -> dict[str, Any]:
-        """Record all or selected remaining doses exactly once."""
+        """Record all or selected remaining doses exactly once.
+
+        A client that may have to repeat a call passes a `request_id`. The
+        repetition then returns the intake as it is instead of recording a
+        second part of it, and an intake someone else closed is refused rather
+        than reported as recorded.
+        """
         async with self._lock:
             occurrence = self._require("occurrences", occurrence_id)
+            if request_id:
+                recorded = self._find_by_request(request_id)
+                if recorded is occurrence:
+                    return public_data(occurrence)
+                if recorded is not None:
+                    raise RequestError(
+                        "request_id_conflict",
+                        "request_id was already used for another intake",
+                    )
             if occurrence["status"] in CLOSED_STATUSES:
+                if request_id:
+                    raise RequestError("intake_closed", "Intake is already closed")
                 return public_data(occurrence)
+            if request_id and doses is not None:
+                planned = {item["medication_id"] for item in occurrence["items"]}
+                if not set(doses) <= planned:
+                    raise RequestError(
+                        "unknown_medication", "Medication is not part of this intake"
+                    )
             complete = self._record_intake_locked(occurrence, doses, user_id)
+            _remember_request(occurrence, request_id)
             await self._changed()
             self._fire_taken_event(occurrence, complete)
             return public_data(occurrence)
@@ -556,9 +587,23 @@ class MedicationManager:
         user_id: str | None = None,
         taken_at: datetime | None = None,
         note: str = "",
+        request_id: str | None = None,
     ) -> dict[str, Any]:
-        """Record an unscheduled intake with the same stock guarantees."""
+        """Record an unscheduled intake with the same stock guarantees.
+
+        Repeating a call with the same `request_id` returns the intake that was
+        already recorded.
+        """
         async with self._lock:
+            if request_id:
+                recorded = self._find_by_request(request_id)
+                if recorded is not None:
+                    if not recorded.get("unplanned"):
+                        raise RequestError(
+                            "request_id_conflict",
+                            "request_id was already used for another intake",
+                        )
+                    return public_data(recorded)
             seen: set[str] = set()
             occurrence_items: list[dict[str, Any]] = []
             for raw in items:
@@ -604,6 +649,7 @@ class MedicationManager:
             complete = self._record_intake_locked(
                 occurrence, None, user_id, recorded_at=actual
             )
+            _remember_request(occurrence, request_id)
             self.data["occurrences"].append(occurrence)
             await self._changed()
             self._fire_taken_event(occurrence, complete)
@@ -743,7 +789,9 @@ class MedicationManager:
         async with self._lock:
             occurrence = self._require("occurrences", occurrence_id)
             if occurrence["status"] not in OPEN_STATUSES:
-                raise ValueError("Only open intakes can be snoozed")
+                raise RequestError(
+                    "intake_closed", "Only open intakes can be snoozed"
+                )
             occurrence["snoozed_until"] = dt_util.as_local(until).isoformat()
             await self._changed()
             return public_data(occurrence)
@@ -826,13 +874,17 @@ class MedicationManager:
                 else _as_float(doses.get(item["medication_id"], 0))
             )
             if not math.isfinite(requested) or requested < 0 or requested > remaining:
-                raise ValueError("Taken dose exceeds the remaining planned dose")
+                raise RequestError(
+                    "invalid_dose", "Taken dose exceeds the remaining planned dose"
+                )
             if requested == 0:
                 continue
             medication = self._require("medications", item["medication_id"])
             before = float(medication["stock"])
             if requested > before:
-                raise ValueError(f"Not enough stock for {medication['name']}")
+                raise RequestError(
+                    "not_enough_stock", f"Not enough stock for {medication['name']}"
+                )
             changes.append(
                 {
                     "item": item,
@@ -845,7 +897,7 @@ class MedicationManager:
                 }
             )
         if not changes:
-            raise ValueError("No dose was selected")
+            raise RequestError("invalid_dose", "No dose was selected")
 
         taken_at = dt_util.as_local(recorded_at or dt_util.now()).isoformat()
         for change in changes:
@@ -943,7 +995,9 @@ class MedicationManager:
                 remaining = round(remaining - part, 3)
         if strict and remaining > 0:
             medication = self._require("medications", medication_id)
-            raise ValueError(f"Not enough stock for {medication['name']}")
+            raise RequestError(
+                "not_enough_stock", f"Not enough stock for {medication['name']}"
+            )
         return result
 
     @staticmethod
@@ -1348,12 +1402,34 @@ class MedicationManager:
     def _require(self, collection: str, item_id: str) -> dict[str, Any]:
         item = self._find(collection, item_id)
         if item is None:
-            raise ValueError(f"Unknown {collection.rstrip('s')}")
+            name = collection.rstrip("s")
+            raise RequestError(
+                "unknown_intake" if name == "occurrence" else f"unknown_{name}",
+                f"Unknown {name}",
+            )
         return item
+
+    def _find_by_request(self, request_id: str) -> dict[str, Any] | None:
+        """Return the intake a client request was already recorded on."""
+        return next(
+            (
+                occurrence
+                for occurrence in self.data["occurrences"]
+                if request_id in (occurrence.get("request_ids") or ())
+            ),
+            None,
+        )
 
     def _new_scan_code(self, seed: str) -> str:
         """Allocate a compact code without changing any existing assignment."""
         return generate_scan_code(seed, used_scan_codes(self.data))
+
+
+def _remember_request(occurrence: dict[str, Any], request_id: str | None) -> None:
+    """Note a client request on its intake, so it is stored together with it."""
+    if request_id:
+        known = occurrence.get("request_ids") or []
+        occurrence["request_ids"] = [*known, request_id][-MAX_REQUEST_IDS:]
 
 
 def _setting(settings: dict[str, Any], field: str, default: int = 0) -> int:

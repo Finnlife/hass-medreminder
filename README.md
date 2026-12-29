@@ -36,7 +36,7 @@ before it lands, but this is worth knowing when you judge how much to trust the
 code — please read it yourself before running it on an instance you care about,
 and see the caution above regarding real medication.
 
-## Implemented features (v0.10.1)
+## Implemented features (v0.11.0)
 
 - Medication records with manufacturer, barcode/product code, strength, dosage
   form, stock unit, warning threshold, and notes; creating one immediately opens
@@ -68,6 +68,8 @@ and see the caution above regarding real medication.
   such as `med7K2QF`, never a URL or medication data
 - Printing those QR codes on a Zebra label printer through an MQTT print
   service, over the broker Home Assistant already uses
+- An HTTP API for other applications, such as a phone app that scans the codes and
+  records intakes
 - Sensors, binary sensors, a to-do list, a calendar, events, and actions for
   dashboards and automations
 - A Lovelace card that records, snoozes and skips due intakes straight from a
@@ -183,6 +185,9 @@ Events:
 - `medreminder_missed`
 - `medreminder_low_stock`
 - `medreminder_postponed`
+
+Other applications can scan codes and record intakes over HTTP, see
+[docs/API.md](https://github.com/Finnlife/hass-medreminder/blob/main/docs/API.md).
 
 ## One-off intakes from automations
 
